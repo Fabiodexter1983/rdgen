@@ -51,6 +51,8 @@ jobs:
     uses: ./.github/workflows/fetch-encrypted-secrets.yml
     with:
       zip_url_json: ${{ inputs.zip_url }}
+    secrets:
+      RDGEN_API_TOKEN: ${{ secrets.RDGEN_API_TOKEN }}
 
   generate-bridge:
     uses: ./.github/workflows/bridge.yml
@@ -110,7 +112,7 @@ jobs:
         with:
           url: "${{ secrets.GENURL }}/cleanzip"
           method: 'POST'
-          customHeaders: '{"Content-Type": "application/json"}'
+          customHeaders: '{"Content-Type": "application/json", "Authorization": "Bearer ${{ secrets.RDGEN_API_TOKEN }}"}'
           data: '{"uuid": "${{ env.uuid }}"}'
 
       - name: Export GitHub Actions cache environment variables
@@ -492,7 +494,7 @@ jobs:
           retry_wait_seconds: 15
           shell: pwsh
           command: |
-            Invoke-WebRequest -Uri ${{ env.iconlink_url }}/get_png?filename=${{ env.iconlink_file }}"&"uuid=${{ env.iconlink_uuid }} -OutFile ./res/iconx.png 
+            Invoke-WebRequest -Uri "${{ env.iconlink_url }}/get_png?filename=${{ env.iconlink_file }}&uuid=${{ env.iconlink_uuid }}" -Headers @{Authorization="Bearer ${{ secrets.RDGEN_API_TOKEN }}"} -OutFile ./res/iconx.png
             mv ./res/icon.ico ./res/icon.ico.bak
             mv ./res/icon.png ./res/icon.png.bak
             mv ./res/tray-icon.ico ./res/tray-icon.ico.bak
@@ -588,6 +590,20 @@ jobs:
             Write-Host "Error: printer-adapter folder not found in repository."
           }
 
+      - name: Apply SF Computacion logo size
+        if: ${{ env.VERSION == '1.5.3' }}
+        shell: python
+        run: |
+          from pathlib import Path
+          p = Path('flutter/lib/common.dart')
+          source = p.read_text(encoding='utf-8')
+          old = 'BoxConstraints(maxWidth: 300, maxHeight: 60)'
+          new = 'BoxConstraints(maxWidth: 240, maxHeight: 160)'
+          if source.count(old) != 1:
+              raise SystemExit('SF logo patch: expected exactly one match')
+          p.write_text(source.replace(old, new, 1), encoding='utf-8')
+          print('SF logo dimensions updated')
+
       - name: Build rustdesk
         run: |
           # Windows: build RustDesk
@@ -649,7 +665,7 @@ jobs:
           shell: pwsh
           continue_on_error: true
           command: |
-            Invoke-WebRequest -Uri ${{ env.logolink_url }}/get_png?filename=${{ env.logolink_file }}"&"uuid=${{ env.logolink_uuid }} -OutFile ./rustdesk/data/flutter_assets/assets/logo.png
+            Invoke-WebRequest -Uri "${{ env.logolink_url }}/get_png?filename=${{ env.logolink_file }}&uuid=${{ env.logolink_uuid }}" -Headers @{Authorization="Bearer ${{ secrets.RDGEN_API_TOKEN }}"} -OutFile ./rustdesk/data/flutter_assets/assets/logo.png
 
       - name: find Runner.res
         # Windows: find Runner.res (compiled from ./flutter/windows/runner/Runner.rc), copy to ./Runner.res
@@ -785,6 +801,7 @@ jobs:
         run: |
           mv ./SignOutput/rustdesk.msi "./SignOutput/${{ env.filename }}.msi" || echo "rustdesk"
 
+           
       - name: send file to rdgen server
         if: ${{ env.rdgen == 'true' }}
         uses: nick-fields/retry@v4
@@ -794,8 +811,10 @@ jobs:
           retry_wait_seconds: 15
           shell: bash
           command: |
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}.exe" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client
-            curl -i -X POST -H "Content-Type: multipart/form-data" -H "Authorization: Bearer ${{ env.token }}" -F "file=@./SignOutput/${{ env.filename }}.msi" -F "uuid=${{ env.uuid }}" ${{ secrets.GENURL }}/save_custom_client || true
+            set -e
+            curl --fail-with-body -i -X POST -H "Authorization: Bearer ${{ secrets.RDGEN_API_TOKEN }}" -F "file=@./SignOutput/${{ env.filename }}.exe" -F "uuid=${{ env.uuid }}" "${{ secrets.GENURL }}/save_custom_client"
+            curl --fail-with-body -i -X POST -H "Authorization: Bearer ${{ secrets.RDGEN_API_TOKEN }}" -F "file=@./SignOutput/${{ env.filename }}.msi" -F "uuid=${{ env.uuid }}" "${{ secrets.GENURL }}/save_custom_client"
+
 
       - name: send file to api server
         if: ${{ env.rdgen == 'false' }}
