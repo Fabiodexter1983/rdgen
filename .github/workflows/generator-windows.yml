@@ -590,6 +590,20 @@ jobs:
             Write-Host "Error: printer-adapter folder not found in repository."
           }
 
+      - name: Apply SF Computacion logo size
+        if: ${{ env.VERSION == '1.5.3' }}
+        shell: python
+        run: |
+          from pathlib import Path
+          p = Path('flutter/lib/common.dart')
+          source = p.read_text(encoding='utf-8')
+          old = 'BoxConstraints(maxWidth: 300, maxHeight: 60)'
+          new = 'BoxConstraints(maxWidth: 240, maxHeight: 160)'
+          if source.count(old) != 1:
+              raise SystemExit('SF logo patch: expected exactly one match')
+          p.write_text(source.replace(old, new, 1), encoding='utf-8')
+          print('SF logo dimensions updated')
+
       - name: Build rustdesk
         run: |
           # Windows: build RustDesk
