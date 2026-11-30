@@ -604,6 +604,20 @@ jobs:
           p.write_text(source.replace(old, new, 1), encoding='utf-8')
           print('SF logo dimensions updated')
 
+      - name: Apply SF main window close confirmation
+        if: ${{ env.VERSION == '1.5.3' }}
+        shell: python
+        run: |
+          from pathlib import Path
+          p = Path('flutter/lib/desktop/widgets/tabbar_widget.dart')
+          source = p.read_text(encoding='utf-8')
+          old = '                    final res = await widget.onClose?.call() ?? true;\n                    if (res) {\n                      // hide for all window'
+          new = "                    if (isWindows && widget.isMainWindow &&\n                        desktopType == DesktopType.main &&\n                        bind.isIncomingOnly() && isInHomePage()) {\n                      final minimize = await showDialog<bool>(\n                        context: context,\n                        builder: (dialogContext) => AlertDialog(\n                          title: const Text('SF Remote Support'),\n                          content: const Text(\n                            'Cerrar puede finalizar la asistencia remota. '\n                            'Deseas cerrar o minimizar la ventana?'),\n                          actions: [\n                            TextButton(\n                              onPressed: () => Navigator.of(dialogContext).pop(true),\n                              child: const Text('Minimizar y continuar'),\n                            ),\n                            TextButton(\n                              onPressed: () => Navigator.of(dialogContext).pop(false),\n                              child: const Text('Cerrar y finalizar'),\n                            ),\n                          ],\n                        ),\n                      );\n                      if (minimize == null) return;\n                      if (minimize) {\n                        await windowManager.minimize();\n                        return;\n                      }\n                    }\n                    final res = await widget.onClose?.call() ?? true;\n                    if (res) {\n                      // hide for all window"
+          if source.count(old) != 1:
+              raise SystemExit('SF close patch: expected exactly one match')
+          p.write_text(source.replace(old, new, 1), encoding='utf-8')
+          print('SF close confirmation updated')
+
       - name: Build rustdesk
         run: |
           # Windows: build RustDesk
